@@ -8,3 +8,4 @@
 .stopTag{padding:8px 12px;border-radius:18px;background:white;color:#06593d;box-shadow:0 3px 12px #142e3833;font-weight:700;font-size:12px;pointer-events:none;white-space:nowrap}
 
 .geo .hyderabad-map canvas{image-rendering:auto}.geo .driveStage:after{background:linear-gradient(#c8e1ed80,transparent 14%)}.geo .sunset:after{background:linear-gradient(#ffd1a49c,transparent 24%)}
+.streetRide{display:grid;grid-template-columns:2fr 1fr;height:65vh;gap:8px;margin-bottom:16px}.streetRide>div{border-radius:18px;overflow:hidden;background:#e6eee8}.roadPhoto{position:relative}.roadPhoto>div{height:100%}.roadPhoto>p{position:absolute;top:40%;padding:20px;background:white;left:10%}@media(max-width:760px){.streetRide{grid-template-columns:1fr;grid-template-rows:60% 40%}}

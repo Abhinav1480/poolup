@@ -1,3 +1,5 @@
+import {LiveStreet} from './LiveStreet'
+import {satelliteDetails} from './Satellite'
 import {pave} from './Pavement'
 import {addFleet} from './Fleet'
 import React,{useEffect,useRef,useState}from'react'
@@ -19,9 +21,14 @@ function pathSampler(c:Point[]){
  }
 }
 export function HyderabadSearch(){
+ const base=<StreetMap/>
+ return location.pathname==='/customer/live'?<LiveStreet fallback={base} sampler={pathSampler}/>:base
+}
+function StreetMap(){
  const [level,L]=useState(innerWidth<550?'Low':navigator.hardwareConcurrency<=4?'Medium':'High'),[dusk,H]=useState(false),[stop,Stop]=useState(''),[loading,Loading]=useState(false)
- const [sat,Sat]=useState(false),[blocks,Blocks]=useState(false)
- const settings=useRef({sat:false,blocks:false,level,dusk,index:0,t:0,wait:0,pickup:0}),pauseUntil=useRef(0),joined=useRef(false)
+ const [sat,Sat]=useState(false),[blocks,Blocks]=useState(true)
+ const refreshCity=useRef(()=>{})
+ const settings=useRef({sat:false,blocks:true,level,dusk,index:0,t:0,wait:0,pickup:0}),pauseUntil=useRef(0),joined=useRef(false)
  settings.current.level=level;settings.current.dusk=dusk
  const host=useRef<HTMLDivElement>(null),map=useRef<maplibre.Map>(null),pick=useRef(-1),follow=useRef(false),progress=useRef(0),play=useRef(true),active=useRef(0)
  const [points,P]=useState<Point[]>([places.Kompally,places['CMR Technical Campus']]),[names,N]=useState(['Kompally','CMR Technical Campus']),[routes,R]=useState<any[]>([]),[ready,Ready]=useState(false),[msg,E]=useState('Loading Hyderabad streets…'),[index,I]=useState(0),[three,D]=useState(false),[tracking,F]=useState(false),[running,U]=useState(true),[pct,V]=useState(0),[error,Err]=useState('')
@@ -46,12 +53,12 @@ export function HyderabadSearch(){
  m.addSource('aerial',{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:18,attribution:'Powered by Esri · Esri, Maxar, Earthstar Geographics, Airbus, and the GIS User Community'})
  m.addSource('ground',{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:14,attribution:'Terrain Tiles © Mapzen contributors'})
  m.addLayer({id:'aerial',type:'raster',source:'aerial',layout:{visibility:'none'},paint:{'raster-fade-duration':200}},'building-3d')
- Ready(true);Err('')
+ refreshCity.current=satelliteDetails(m,()=>settings.current.sat&&settings.current.blocks);Ready(true);Err('')
  })
  m.on('error',e=>{console.warn(e.error.message);Err('Some map data is unavailable. Check your connection.')})
  m.on('dragstart',()=>trackingMode(false))
  m.on('pitchend',()=>{const tilted=m.getPitch()>15;D(tilted);
- if(!tilted){settings.current.sat=false;Sat(false);H(false);if(m.getTerrain())m.setTerrain(null);if(m.getLayer('aerial'))m.setLayoutProperty('aerial','visibility','none')}
+ if(!tilted){settings.current.sat=false;Sat(false);refreshCity.current();H(false);if(m.getTerrain())m.setTerrain(null);if(m.getLayer('aerial'))m.setLayoutProperty('aerial','visibility','none')}
  if(m.getLayer('building-3d'))m.setLayoutProperty('building-3d','visibility',tilted&&(!settings.current.sat||settings.current.blocks)?'visible':'none')})
  m.on('click',e=>{
  if(pick.current>=0){change(pick.current,[e.lngLat.lng,e.lngLat.lat],'Pinned location');return}
@@ -143,11 +150,16 @@ export function HyderabadSearch(){
  return()=>{cancelAnimationFrame(frame);stopMarker.remove();if(map.current&&m.getLayer("pool-fleet"))m.removeLayer("pool-fleet");cars.forEach((car,i)=>{car.remove();const key='roadChoice'+i;if(map.current&&m.getLayer(key)){m.removeLayer(key+'halo');m.removeLayer(key);m.removeSource(key)}})}
  },[routes])
  useEffect(()=>{const m=map.current;routes.forEach((_,i)=>{const k='roadChoice'+i;m.setPaintProperty(k,'line-gradient',null);m.setPaintProperty(k+'halo','line-opacity',i===index?.38:0);m.setPaintProperty(k,'line-width',i===index?['interpolate',['exponential',1.6],['zoom'],12,6,18,6,21,14]:4);m.setPaintProperty(k,'line-opacity',i===index?.89:three?0:.35)});if(routes.length)m.moveLayer('roadChoice'+index,'pool-fleet')},[index,routes,three])
+ useEffect(()=>{
+ if(routes.length&&location.pathname==='/customer/search'){
+ try{sessionStorage.setItem('ridePreview',JSON.stringify({routes,names,index}))}catch{}
+ }
+ },[routes,index,names])
  function imagery(on:boolean){
  const m=map.current
  if(!ready||!m)return
  m.stop();trackingMode(false);H(false);Err('')
- settings.current.sat=on;Sat(on)
+ settings.current.sat=on;Sat(on);refreshCity.current()
  m.moveLayer('aerial','building-3d')
  m.setPaintProperty('aerial','raster-opacity',1)
  m.setLayoutProperty('aerial','visibility',on?'visible':'none')
@@ -156,7 +168,7 @@ export function HyderabadSearch(){
  m.setTerrain(on?{source:'ground',exaggeration:1}:null)
  if(on){
  const r=routes[index],center=r?pathSampler(r.geometry.coordinates)(progress.current).point:points[0]
- m.easeTo({center,pitch:60,bearing:-22,zoom:16.7,duration:1100})
+ m.easeTo({center,pitch:60,bearing:-22,zoom:17.65,duration:1100})
  }else camera(true,true)
  }
  function camera(tilt:boolean,track:boolean){
@@ -164,7 +176,7 @@ export function HyderabadSearch(){
  if(!m||!ready)return
  m.stop();trackingMode(false)
  if(!tilt||!settings.current.sat){
- settings.current.sat=false;Sat(false);H(false)
+ settings.current.sat=false;Sat(false);refreshCity.current();H(false)
  if(m.getTerrain())m.setTerrain(null)
  m.moveLayer('aerial','road_minor-asphaltpave')
  m.setPaintProperty('aerial','raster-opacity',.83)
@@ -178,6 +190,6 @@ export function HyderabadSearch(){
  }
  return <section className="geo"><div className="search-strip">{names.map((n,i)=><label key={i}>{i?'B · Destination':'A · Starting point'}<select value={n} onChange={e=>change(i,places[e.target.value],e.target.value)}>{!places[n]&&<option disabled>{n}</option>}{Object.keys(places).map(p=><option key={p}>{p}</option>)}</select><button onClick={()=>{pick.current=i;E('Click the map to set '+(i?'destination':'pickup'))}}>Pin on map</button></label>)}<button className="button" onClick={()=>{R([]);P([...points])}}>Find routes</button></div>
  <p role="status">{error||msg}</p><div className="discovery"><div className={'mapStage '+(three?'driveStage ':'')+(dusk?'sunset':'')}><div ref={host} className="hyderabad-map"/>{three&&<div className="driveHUD"><b>{names[0]} → {names[1]}</b><span>{loading?'Building your 3D route…':stop}</span>{routes[index]&&<small>{((1-pct/100)*routes[index].distance/1000).toFixed(1)} km left · {Math.ceil((1-pct/100)*routes[index].duration/60)} min</small>}</div>}<div className="mapTools"><button disabled={!ready} aria-pressed={sat} onClick={()=>imagery(!sat)}>Satellite 3D</button><button aria-pressed={!three} onClick={()=>camera(false,false)}>2D</button><button aria-pressed={three&&!sat} onClick={()=>sat?imagery(false):camera(true,true)}>3D drive</button><button disabled={!routes.length} aria-pressed={tracking} onClick={()=>tracking?trackingMode(false):camera(three,true)}>Follow</button><button onClick={()=>{camera(false,false);map.current?.easeTo({center:[78.44,17.46],zoom:10,pitch:0,bearing:0})}}>Hyderabad</button></div></div>
- <aside className="card"><div className="eyebrow">HYDERABAD · DEMO TRAFFIC</div>{sat&&<><h3>Hyderabad from above</h3><p>Satellite imagery on elevation data · Powered by Esri</p><button aria-pressed={blocks} onClick={()=>{settings.current.blocks=!blocks;Blocks(!blocks);map.current?.setLayoutProperty('building-3d','visibility',!blocks?'visible':'none')}}>{blocks?'Hide':'Show'} building models</button><p>Building heights may be estimated. Roof imagery is clearest with models off.</p><select aria-label="Explore Hyderabad" defaultValue="" onChange={e=>{trackingMode(false);map.current?.flyTo({center:places[e.target.value],zoom:16.6,bearing:24,pitch:59,duration:1300})}}><option value="" disabled>Explore Hyderabad</option>{Object.keys(places).map(n=><option key={n}>{n}</option>)}</select></>}<h3>Choose your route</h3>{three&&!sat&&<div className="driveSettings"><select aria-label="Scene quality" value={level} onChange={e=>L(e.target.value)}>{['Low','Medium','High'].map(v=><option key={v}>{v}</option>)}</select><button onClick={()=>H(!dusk)}>{dusk?'Day':'Evening'}</button></div>}{routes.map((r,i)=><button className="route-option" key={i} style={{borderLeft:'5px solid '+colors[i],background:index===i?'#edf6ef':'white'}} onClick={()=>{choose(i);fit([r])}}><b>{drivers[i]} · {i===index?'Selected':'Route '+(i+1)}</b><p>{(r.distance/1000).toFixed(1)} km · {Math.round(r.duration/60)} min</p></button>)}{routes.length>0&&<><input aria-label="Journey position" type="range" min="0" max="100" value={pct} onChange={e=>{progress.current=+e.target.value/100;joined.current=progress.current>=settings.current.pickup;pauseUntil.current=0;joined.current=progress.current>=settings.current.pickup;pauseUntil.current=0;V(+e.target.value);if(tracking)map.current?.setCenter(pathSampler(routes[index].geometry.coordinates)(progress.current).point)}}/><p>{pct}% · Simulated journey</p><button onClick={()=>{if(progress.current===1){progress.current=0;joined.current=false};play.current=!play.current;U(play.current)}}>{running?'Pause':pct===100?'Replay':'Resume'}</button><p>Drag to pan, scroll to zoom, or right-drag to rotate. Tap a building in 3D to inspect its rendered height.</p>{index===0&&names[0]==='Kompally'&&names[1]==='CMR Technical Campus'&&<Link className="button" to="/customer/seats">Inspect Sai’s vehicle →</Link>}</>}</aside></div></section>
+ <aside className="card"><div className="eyebrow">HYDERABAD · DEMO TRAFFIC</div>{sat&&<><h3>Hyderabad from above</h3><button onClick={()=>{trackingMode(false);const m=map.current;m.stop();m.easeTo({bearing:m.getBearing()+165,pitch:63,duration:14000,easing:t=>t})}}>Orbit view</button> <button onClick={()=>map.current.stop()}>Stop</button><p>Satellite imagery on elevation data · Powered by Esri</p><button aria-pressed={blocks} onClick={()=>{settings.current.blocks=!blocks;Blocks(!blocks);refreshCity.current();map.current?.setLayoutProperty('building-3d','visibility',!blocks?'visible':'none')}}>{blocks?'Hide':'Show'} building models</button><p>Mapped footprints with estimated heights and modeled facades. Hide buildings to see the original roof photos.</p><select aria-label="Explore Hyderabad" defaultValue="" onChange={e=>{trackingMode(false);map.current?.flyTo({center:places[e.target.value],zoom:17.55,bearing:24,pitch:59,duration:1300})}}><option value="" disabled>Explore Hyderabad</option>{Object.keys(places).map(n=><option key={n}>{n}</option>)}</select></>}<h3>Choose your route</h3>{three&&!sat&&<div className="driveSettings"><select aria-label="Scene quality" value={level} onChange={e=>L(e.target.value)}>{['Low','Medium','High'].map(v=><option key={v}>{v}</option>)}</select><button onClick={()=>H(!dusk)}>{dusk?'Day':'Evening'}</button></div>}{routes.map((r,i)=><button className="route-option" key={i} style={{borderLeft:'5px solid '+colors[i],background:index===i?'#edf6ef':'white'}} onClick={()=>{choose(i);fit([r])}}><b>{drivers[i]} · {i===index?'Selected':'Route '+(i+1)}</b><p>{(r.distance/1000).toFixed(1)} km · {Math.round(r.duration/60)} min</p></button>)}{routes.length>0&&<><input aria-label="Journey position" type="range" min="0" max="100" value={pct} onChange={e=>{progress.current=+e.target.value/100;joined.current=progress.current>=settings.current.pickup;pauseUntil.current=0;joined.current=progress.current>=settings.current.pickup;pauseUntil.current=0;V(+e.target.value);if(tracking)map.current?.setCenter(pathSampler(routes[index].geometry.coordinates)(progress.current).point)}}/><p>{pct}% · Simulated journey</p><button onClick={()=>{if(progress.current===1){progress.current=0;joined.current=false};play.current=!play.current;U(play.current)}}>{running?'Pause':pct===100?'Replay':'Resume'}</button><p>Drag to pan, scroll to zoom, or right-drag to rotate. Tap a building in 3D to inspect its rendered height.</p>{index===0&&names[0]==='Kompally'&&names[1]==='CMR Technical Campus'&&<Link className="button" to="/customer/seats">Inspect Sai’s vehicle →</Link>}</>}</aside></div></section>
 }
 export function Reports({requests,rides,role}:any){const accepted=requests.filter((r:any)=>r.status==='Accepted').length;return <><h2>Your commute, at a glance.</h2><p>Track your trips, plan your next ride, and see what you’re working toward.</p><div className="grid four">{[['Offered rides',rides.length],['Accepted requests',accepted],['Pending requests',requests.filter((r:any)=>r.status==='Pending').length],['Completed trips',0]].map(([k,v])=><div className="card" key={k}><p>{k}</p><h2>{v}</h2></div>)}</div><div className="grid three" style={{marginTop:25}}><div className="card"><h3>Your next trip</h3><p>{accepted?'Your seat has been accepted. Open My Trips for your pickup.':'No confirmed trips yet. Your next commute starts here.'}</p><Link className="button" to={role==='rider'?'/rider/create':'/customer/search'}>{role==='rider'?'Offer a ride':'Find a ride'} →</Link></div><div className="card"><h3>Weekly quest</h3><p>Complete 3 shared rides</p><progress value="0" max="3"/><p>0 / 3 · earn 45 PoolPoints</p><p>Start a 7-day streak · unlock Week Warrior</p></div><div className="card"><h3>Reward milestones</h3><p>Chai on Us · 80 points · 6 rides at 15 points/ride</p><p>Metro ₹50 · 150 points · 10 rides</p><p>Fuel ₹100 · 300 points · 20 rides</p><Link to="/rewards">Open reward vault →</Link></div></div><div className="card" style={{marginTop:25}}><h3>Recent activity</h3>{requests.length?requests.slice(-5).reverse().map((r:any)=><div className="candidate" key={r.id}><b>{r.seat}</b><span>{r.status}</span><Link to={role==='rider'?'/rider/requests':'/customer/trips'}>View request →</Link></div>):<p>Your accepted, declined and cancelled requests will appear here.</p>}</div></>}
