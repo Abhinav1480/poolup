@@ -1,0 +1,8 @@
+{
+  "installCommand": "npm ci --prefix poolup-web-demo",
+  "buildCommand": "npm run build --prefix poolup-web-demo",
+  "outputDirectory": "poolup-web-demo/dist",
+  "rewrites": [
+    { "source": "/((?!assets/|maplibre/)[^.]*)", "destination": "/index.html" }
+  ]
+}
